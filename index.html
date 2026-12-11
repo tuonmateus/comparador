@@ -42,6 +42,22 @@
 </header>
 
 <style>
+  .ig { max-width:1400px; margin:4px auto 8px; padding:0 12px; }
+  .ig details { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .ig summary { cursor:pointer; font-weight:600; font-size:13px; }
+  .ig ol { margin:8px 0 0; padding-left:20px; color:var(--mut); font-size:12px; line-height:1.6; }
+  .ig a.bm { display:inline-block; background:#e1306c; color:#fff; font-weight:600; text-decoration:none; padding:6px 12px; border-radius:8px; margin:2px 0; cursor:grab; }
+</style>
+<div class="ig"><details>
+  <summary>Puxar vídeo do Instagram (botão pro navegador, só no computador)</summary>
+  <ol>
+    <li>Mostre a barra de favoritos (Ctrl+Shift+B, ou Cmd+Shift+B no Mac).</li>
+    <li>Arraste este botão pra barra: <a class="bm" id="bm" href="#" title="Arraste pra barra de favoritos">▶ Comparar</a></li>
+    <li>Abra um reel ou post de vídeo no Instagram (logado) e clique no favorito. O vídeo entra aqui na maior qualidade que o Instagram serve, sem áudio. Pode clicar em vários reels seguidos: todos entram nesta mesma aba.</li>
+  </ol>
+</details></div>
+
+<style>
   .grid { --g:8px; --h:clamp(260px, 100vh - 400px, 640px); display:flex; flex-wrap:wrap; justify-content:center; gap:var(--g); padding:8px; max-width:1400px; margin:0 auto; }
   .cell { flex:0 1 calc((100% - (var(--c,3) - 1) * var(--g)) / var(--c,3)); max-width:calc(var(--h) * 9 / 16); background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
   .meta { padding:8px 10px; display:flex; gap:6px; align-items:flex-start; }
@@ -146,7 +162,7 @@
     c.v.addEventListener('loadedmetadata', () => {
       if (o.file || o.link) {
         const d = c.v.duration, size = o.file ? o.file.size : c.size;
-        c.spec = `${c.v.videoWidth}×${c.v.videoHeight} · ${d.toFixed(1)}s` + (size ? ` · ${(size / 1e6).toFixed(1)} MB · ~${(size * 8 / d / 1e6).toFixed(1)} Mbps` : '') + (o.link ? ' · via link' : '');
+        c.spec = `${c.v.videoWidth}×${c.v.videoHeight} · ${d.toFixed(1)}s` + (size ? ` · ${(size / 1e6).toFixed(1)} MB · ~${(size * 8 / d / 1e6).toFixed(1)} Mbps` : '') + (o.ig ? ' · Instagram' : o.link ? ' · via link' : '');
         cell.querySelector('.sp').textContent = c.spec; cell.querySelector('.sp').title = c.spec;
       }
       apply();
@@ -154,6 +170,8 @@
     c.v.addEventListener('error', () => {
       const sp = cell.querySelector('.sp');
       if (o.file) sp.textContent = 'formato não suportado por este navegador';
+      if (o.link && c.links && c.links.length) { c.v.src = c.links.shift(); return; }
+      if (o.link && o.ig) { sp.textContent = 'não carregou: o link do Instagram expira em algumas horas. Clique no botão de novo no post.'; sp.title = sp.textContent; return; }
       if (o.link) { sp.textContent = 'não carregou: precisa ser link direto pro arquivo (.mp4/.webm). Post do Instagram/TikTok não funciona.'; sp.title = sp.textContent; }
     }, true);
     cell.querySelector('.x').onclick = () => removeClip(c);
@@ -172,7 +190,7 @@
     });
     if (o.file) { c.v.src = o.blob; c.cell.querySelector('.ld').remove(); }
     else if (o.link) {
-      c.v.src = o.link; c.cell.querySelector('.ld').remove();
+      c.links = (o.links || [o.link]).slice(); c.v.src = c.links.shift(); c.cell.querySelector('.ld').remove();
       fetch(o.link, { method: 'HEAD' }).then(r => { c.size = +r.headers.get('content-length') || 0; if (c.v.duration) c.v.dispatchEvent(new Event('loadedmetadata')); }).catch(() => {});
     }
     else load(c, o.srcs);
@@ -347,6 +365,71 @@
     addClip({ name: f.name.replace(/\.[^.]+$/, ''), srcs: [[url, '']], blob: url, file: f });
   });
   $('file').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+  // Instagram button (bookmarklet). Runs on instagram.com, in the user's own session.
+  function bm() {
+    const APP = 'https://tuonmateus.github.io/comparador/';
+    const toast = t => { let el = document.getElementById('__cmp_t'); if (!el) { el = document.createElement('div'); el.id = '__cmp_t'; el.style.cssText = 'position:fixed;z-index:2147483647;top:16px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;font:600 14px system-ui;box-shadow:0 4px 20px rgba(0,0,0,.4)'; document.body.appendChild(el); } el.textContent = t; clearTimeout(el._t); el._t = setTimeout(() => el.remove(), 4000); };
+    if (!/(^|\.)instagram\.com$/.test(location.hostname)) { toast('Abra um reel no Instagram e clique de novo.'); return; }
+    const m = location.pathname.match(/\/(?:reels?|p|tv)\/([A-Za-z0-9_-]+)/);
+    if (!m) { toast('Abra o reel (a página do post) e clique de novo.'); return; }
+    const code = m[1];
+    const win = window.open('', 'comparador_videos');
+    toast('Pegando o vídeo…');
+    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    let id = 0n; for (const ch of code.slice(0, 11)) id = id * 64n + BigInt(A.indexOf(ch));
+    const pick = item => {
+      if (!item) return null;
+      if (item.carousel_media) item = item.carousel_media.find(x => x.video_versions) || item;
+      const urls = [];
+      if (item.video_dash_manifest) {
+        try {
+          const doc = new DOMParser().parseFromString(item.video_dash_manifest, 'text/xml');
+          const reps = [...doc.querySelectorAll('Representation')].filter(r => r.getAttribute('width'))
+            .sort((a, b) => (+b.getAttribute('width')) - (+a.getAttribute('width')) || (+b.getAttribute('bandwidth')) - (+a.getAttribute('bandwidth')));
+          for (const r of reps.slice(0, 1)) { const u = r.querySelector('BaseURL'); if (u) urls.push(u.textContent.trim()); }
+          // H.264 fallback rep, if the manifest has one, for browsers without VP9.
+          const avc = reps.find(r => /avc1/.test(r.getAttribute('codecs') || ''));
+          if (avc && avc.querySelector('BaseURL')) urls.push(avc.querySelector('BaseURL').textContent.trim());
+        } catch (e) {}
+      }
+      const vv = (item.video_versions || []).slice().sort((a, b) => (b.width * b.height) - (a.width * a.height));
+      if (vv[0]) urls.push(vv[0].url);
+      if (!urls.length) return null;
+      return { n: (item.user && item.user.username ? '@' + item.user.username + ' · ' : '') + code, u: [...new Set(urls)] };
+    };
+    const fromScripts = () => {
+      let found = null;
+      const walk = o => { if (found || !o || typeof o !== 'object') return; if (o.code === code && (o.video_versions || o.video_dash_manifest || o.carousel_media)) { found = o; return; } for (const k in o) walk(o[k]); };
+      for (const s of document.querySelectorAll('script[type="application/json"]')) { try { walk(JSON.parse(s.textContent)); } catch (e) {} if (found) break; }
+      return found;
+    };
+    fetch('/api/v1/media/' + id + '/info/', { headers: { 'X-IG-App-ID': '936619743392459' }, credentials: 'include' })
+      .then(r => r.ok ? r.json() : null).catch(() => null)
+      .then(j => pick(j && j.items && j.items[0]) || pick(fromScripts()))
+      .then(d => {
+        if (!d) { toast('Não achei vídeo neste post.'); try { if (win && win.location.href === 'about:blank') win.close(); } catch (e) {} return; }
+        const url = APP + '#add=' + encodeURIComponent(JSON.stringify(d));
+        if (win) { win.location.href = url; toast('Enviado pro comparador ✓'); }
+        else { toast('Seu navegador bloqueou a nova aba: permita pop-ups do Instagram.'); }
+      });
+  }
+  try { window.name = 'comparador_videos'; } catch (e) {}
+  $('bm').href = 'javascript:' + encodeURIComponent('(' + bm.toString() + ')()');
+  $('bm').addEventListener('click', e => e.preventDefault());
+
+  // Videos sent by the Instagram button arrive in the address as #add=<json>.
+  function takeHash() {
+    const h = location.hash;
+    if (!h.startsWith('#add=')) return;
+    try {
+      const d = JSON.parse(decodeURIComponent(h.slice(5)));
+      const urls = (d.u || []).filter(u => /^https:\/\//.test(u));
+      if (urls.length) addClip({ name: String(d.n || 'Instagram').slice(0, 80), srcs: [[urls[0], '']], link: urls[0], links: urls, ig: true });
+    } catch (e) {}
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  }
+  addEventListener('hashchange', takeHash);
+
   $('linkf').addEventListener('submit', e => {
     e.preventDefault();
     let u = $('link').value.trim();
@@ -371,6 +454,7 @@
 
   grid.innerHTML = EMPTY;
   buildAudio();
+  takeHash();
 
 }
 </script>
