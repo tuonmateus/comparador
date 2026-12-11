@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Comparador de vídeo lado a lado</title>
+<meta name="claude:search" content="Comparador de vídeo lado a lado: vários vídeos enviados do computador verticais tocam sincronizados para comparar qualidade de imagem. Cada vídeo tem sua própria barra e avanço quadro a quadro para escolher o frame de forma independente, e dá pra adicionar vídeos do computador. Tem play único, câmera lenta, troca de áudio e zoom no mesmo ponto de todos. Fundo escuro, estilo de ferramenta de revisão A/B.">
+<meta name="color-scheme" content="dark">
+<style>
+  :root { --bg:#0e0e10; --panel:#18181b; --line:#2a2a2e; --txt:#ececf1; --mut:#8b8b95; --acc:#f5c451; }
+  * { box-sizing:border-box; min-width:0; }
+  html,body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; overflow-x:clip; }
+  button, select, .btn { background:#26262b; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font:inherit; cursor:pointer; }
+  button.on { background:var(--acc); color:#111; border-color:var(--acc); }
+  button:focus-visible, select:focus-visible, input:focus-visible, .btn:focus-within { outline:2px solid var(--acc); outline-offset:2px; }
+  input[type=range] { accent-color:var(--acc); width:100%; }
+  @media (prefers-reduced-motion:reduce){ *,*::before,*::after { animation:none!important; transition:none!important; } }
+</style>
+</head>
+<body>
+
+<style>
+  header { padding:14px 12px 6px; max-width:1400px; margin:0 auto; }
+  h1 { font-size:16px; margin:0 0 2px; font-weight:600; }
+  header p { margin:0; color:var(--mut); font-size:12px; }
+  .add { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .btn.primary { background:var(--acc); color:#111; border-color:var(--acc); font-weight:600; }
+  .btn input { display:none; }
+  .add small { color:var(--mut); font-size:11px; flex:1 1 220px; }
+</style>
+<header>
+  <h1>Comparador de vídeo lado a lado</h1>
+  <p>Suba dois ou mais vídeos e o Play toca todos juntos. Embaixo de cada vídeo tem um play só dele, uma barra própria e ‹ › de frame pra escolher o quadro sem mexer nos outros; o ajuste fica guardado e o play geral seguinte já sai alinhado.</p>
+  <div class="add">
+    <label class="btn primary">+ Adicionar vídeo do computador<input type="file" id="file" accept="video/*,.mov,.mp4,.webm,.m4v" multiple></label>
+    <small>Também dá pra arrastar o arquivo pra cá. Os vídeos ficam só no seu navegador: não sobem pra lugar nenhum e ninguém mais vê. Link não funciona, porque a página não acessa outros sites: baixe o vídeo e suba o arquivo.</small>
+  </div>
+</header>
+
+<style>
+  .grid { display:grid; grid-template-columns:repeat(var(--c,3), minmax(0,1fr)); gap:8px; padding:8px; max-width:1400px; margin:0 auto; }
+  .cell { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+  .meta { padding:8px 10px; display:flex; gap:6px; align-items:flex-start; }
+  .meta div { flex:1; }
+  .meta b { font-size:13px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .meta span { color:var(--mut); font-size:11px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:2.8em; line-height:1.4; }
+  .meta .x { padding:2px 8px; font-size:14px; line-height:1.2; border-radius:6px; flex:none; }
+  .stage { position:relative; aspect-ratio:9/16; background:#000; overflow:hidden; cursor:zoom-in; }
+  .zoomed .stage { cursor:zoom-out; }
+  video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; transform-origin:var(--ox,50%) var(--oy,50%); transition:transform .15s; }
+  .zoomed video { transform:scale(var(--z,2)); }
+  .ld { position:absolute; inset:auto 0 45% 0; text-align:center; color:var(--mut); font-size:12px; }
+  .own { padding:6px 8px 8px; border-top:1px solid var(--line); display:grid; gap:4px; }
+  .own .r { display:flex; align-items:center; justify-content:space-between; gap:4px; }
+  .own button { padding:4px 9px; font-size:12px; white-space:nowrap; }
+  .own .r input { flex:1; }
+  .own .pp { flex:none; min-width:34px; }
+  .own .t { font-variant-numeric:tabular-nums; font-size:12px; text-align:center; }
+  .own .o { color:var(--mut); font-size:10.5px; text-align:center; }
+  .own .o.moved { color:var(--acc); }
+  .foot { color:var(--mut); font-size:11px; max-width:1400px; margin:4px auto 12px; padding:0 12px; }
+  .empty { grid-column:1/-1; text-align:center; color:var(--mut); padding:60px 12px; line-height:1.7; border:1px dashed var(--line); border-radius:10px; }
+  .drop { position:fixed; inset:0; background:rgba(245,196,81,.12); border:3px dashed var(--acc); display:none; place-items:center; font-size:18px; font-weight:600; z-index:9; pointer-events:none; }
+  .dragging .drop { display:grid; }
+  @media (max-width:600px){
+    .grid { gap:4px; padding:4px; }
+    .meta { padding:5px 6px; }
+    .meta b { font-size:11px; }
+    .meta span { font-size:9.5px; }
+    .own { padding:5px 4px 6px; }
+    .own button { padding:4px 5px; font-size:10.5px; }
+    .own .pp { min-width:28px; }
+    .own .w { display:none; }
+    .own .r button[data-s] { min-width:30px; }
+    .own .t { font-size:10.5px; }
+    .own .o { font-size:9.5px; }
+  }
+</style>
+<div class="grid" id="grid"></div>
+<div class="drop">Solte o vídeo pra adicionar</div>
+  <p class="hint foot" id="note">Os vídeos somem se você recarregar a página. Os números de resolução, bitrate e frame são lidos do próprio arquivo; o número do frame considera 30 fps. No celular, cada vídeo a mais pesa na decodificação: se travar, tire com o × os que não está comparando.</p>
+
+
+<style>
+  .bar { position:sticky; bottom:0; background:rgba(14,14,16,.96); border-top:1px solid var(--line); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; max-width:1400px; margin:0 auto; }
+  .row + .row { margin-top:8px; }
+  #play { min-width:84px; font-weight:600; }
+  #seek { flex:1; min-width:140px; width:auto; }
+  #time { font-variant-numeric:tabular-nums; color:var(--mut); font-size:12px; min-width:92px; text-align:right; }
+
+  @media (max-width:600px){ .bar { padding:8px 8px calc(8px + env(safe-area-inset-bottom)); } .row { gap:6px; } .row + .row { margin-top:6px; } .bar button, .bar select { padding:6px 8px; font-size:12.5px; } #time { min-width:0; } }
+</style>
+<div class="bar">
+  <div class="row">
+    <button id="play">▶ Play</button>
+    <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Posição de todos">
+    <span id="time">0:00 / 0:00</span>
+  </div>
+  <div class="row">
+    <button id="back" title="Todos: voltar 1 frame">◀ todos</button>
+    <button id="fwd" title="Todos: avançar 1 frame">todos ▶</button>
+    <select id="rate" aria-label="Velocidade">
+      <option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option>
+    </select>
+    <select id="audio" aria-label="Áudio"></select>
+    <select id="zoom" aria-label="Zoom">
+      <option value="1">Zoom: não</option><option value="2">Zoom 2×</option><option value="3">Zoom 3×</option><option value="4">Zoom 4×</option>
+    </select>
+    <button id="reset" title="Zerar os ajustes de frame de todos">Zerar</button>
+  </div>
+</div>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const grid = $('grid'), audioSel = $('audio'), zoomSel = $('zoom');
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const fmt = s => { s = Math.max(0, s || 0); const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
+  const fmtP = s => { s = Math.max(0, s || 0); const m = Math.floor(s / 60); return m + ':' + (s % 60).toFixed(2).padStart(5, '0'); };
+  const sgn = x => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(2).replace('.', ',') + 's';
+
+  const EMPTY = '<div class="empty"><b>Adicione 2 ou mais vídeos pra comparar.</b><br>Use o botão acima ou arraste os arquivos pra cá.</div>';
+  let clips = [], seq = 0, t = 0, playing = false, last = 0, rate = 1, dragging = false;
+  const letter = () => { const n = seq++; return n < 26 ? String.fromCharCode(65 + n) : 'V' + (n + 1); };
+
+  function addClip(o) {
+    const c = { id: letter(), name: o.name, spec: o.spec || 'carregando…', fps: o.fps || 30, off: 0, blob: o.blob, file: o.file };
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.innerHTML = `
+      <div class="meta"><div><b title="${esc(c.name)}">${c.id} · ${esc(c.name)}</b><span class="sp" title="${esc(c.spec)}">${esc(c.spec)}</span></div><button class="x" title="Remover">×</button></div>
+      <div class="stage"><video playsinline preload="auto" muted></video><div class="ld">Carregando…</div></div>
+      <div class="own">
+        <div class="r"><button class="pp" title="Tocar só este vídeo">▶</button><input type="range" min="0" max="1000" value="0" step="1" aria-label="Frame do vídeo ${c.id}"></div>
+        <div class="r"><button data-s="-1" title="Só este: voltar 1 frame">‹<span class="w"> frame</span></button><span class="t">0:00.00</span><button data-s="1" title="Só este: avançar 1 frame"><span class="w">frame </span>›</button></div>
+        <div class="o">f0 · ajuste +0,00s</div>
+      </div>`;
+    c.cell = cell; c.v = cell.querySelector('video'); c.bar = cell.querySelector('.own input');
+    c.tEl = cell.querySelector('.own .t'); c.oEl = cell.querySelector('.own .o');
+    c.v.playbackRate = rate;
+    c.v.addEventListener('loadedmetadata', () => {
+      if (o.file) {
+        const d = c.v.duration, mb = o.file.size / 1e6;
+        c.spec = `${c.v.videoWidth}×${c.v.videoHeight} · ${d.toFixed(1)}s · ${mb.toFixed(1)} MB · ~${(o.file.size * 8 / d / 1e6).toFixed(1)} Mbps`;
+        cell.querySelector('.sp').textContent = c.spec;
+      }
+      apply();
+    });
+    c.v.addEventListener('error', () => { if (o.file) cell.querySelector('.sp').textContent = 'formato não suportado por este navegador'; }, true);
+    cell.querySelector('.x').onclick = () => removeClip(c);
+    c.pp = cell.querySelector('.pp');
+    c.pp.onclick = () => c.solo ? stopSolo(c) : startSolo(c);
+    c.v.addEventListener('ended', () => { if (c.solo) stopSolo(c); });
+    c.bar.addEventListener('input', () => { if (c.solo) stopSolo(c); if (playing) pause(); const d = c.v.duration || 0; c.off = (c.bar.value / 1000) * d - t; c.dragging = true; apply(); });
+    c.bar.addEventListener('change', () => { c.dragging = false; });
+    cell.querySelectorAll('.own button[data-s]').forEach(b => b.onclick = () => {
+      if (c.solo) stopSolo(c);
+      if (playing) pause();
+      const d = c.v.duration || 0;
+      const cur = Math.min(Math.max(t + c.off, 0), d);
+      c.off = Math.min(Math.max(cur + (+b.dataset.s) / c.fps, 0), d) - t;
+      apply();
+    });
+    if (o.file) { c.v.src = o.blob; c.cell.querySelector('.ld').remove(); }
+    else load(c, o.srcs);
+    clips.push(c);
+    grid.querySelector('.empty')?.remove();
+    grid.appendChild(cell);
+    layout(); buildAudio();
+  }
+
+  // Pull the whole file into memory first, so playback never waits on the network.
+  async function load(c, srcs) {
+    const ld = c.cell.querySelector('.ld');
+    const pick = srcs.find(([, ty]) => !ty || c.v.canPlayType(ty)) || srcs[srcs.length - 1];
+    try {
+      const r = await fetch(pick[0]);
+      if (!r.ok || !r.body) throw 0;
+      const total = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = [];
+      let got = 0;
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break;
+        parts.push(value); got += value.length;
+        ld.textContent = total ? `Carregando ${Math.round(got / total * 100)}%` : `Carregando ${(got / 1e6).toFixed(1)} MB`;
+      }
+      c.blob = URL.createObjectURL(new Blob(parts, { type: 'video/mp4' }));
+      c.v.src = c.blob;
+    } catch (e) { c.v.src = pick[0]; }
+    ld.remove();
+  }
+
+  // Solo: plays just this video, the others stay where they are. Its position is kept as its own adjustment.
+  function startSolo(c) {
+    if (!c.v.duration) return;
+    if (playing) pause();
+    clips.forEach(x => { if (x.solo) stopSolo(x); });
+    if (c.v.currentTime >= c.v.duration - 0.05) { c.v.currentTime = 0; c.off = -t; }
+    c.solo = true; c.pp.textContent = '❚❚'; c.pp.classList.add('on');
+    c.v.muted = false; c.v.playbackRate = rate;
+    c.v.play().catch(() => { c.v.muted = true; c.v.play().catch(() => stopSolo(c)); });
+  }
+  function stopSolo(c) {
+    c.solo = false; c.v.pause(); c.off = c.v.currentTime - t;
+    c.pp.textContent = '▶'; c.pp.classList.remove('on');
+    applyAudio();
+  }
+
+  function removeClip(c) {
+    c.solo = false;
+    c.v.pause(); c.v.removeAttribute('src'); c.v.load();
+    if (c.blob) URL.revokeObjectURL(c.blob);
+    c.cell.remove(); clips = clips.filter(x => x !== c);
+    if (!clips.length) grid.innerHTML = EMPTY;
+    layout(); buildAudio();
+  }
+
+  function layout() {
+    const max = innerWidth < 600 ? 3 : innerWidth < 1000 ? 3 : 4;
+    grid.style.setProperty('--c', Math.max(1, Math.min(clips.length, max)));
+  }
+  addEventListener('resize', layout);
+
+  function buildAudio() {
+    const cur = audioSel.value;
+    audioSel.innerHTML = clips.map(c => `<option value="${c.id}">Áudio: ${c.id}</option>`).join('') + '<option value="none">Sem áudio</option>';
+    audioSel.value = clips.some(c => c.id === cur) || cur === 'none' ? cur : (clips[0]?.id || 'none');
+    applyAudio();
+  }
+  function applyAudio() { clips.forEach(c => c.v.muted = c.solo ? false : c.id !== audioSel.value); }
+  audioSel.onchange = applyAudio;
+
+  // Master timeline: from 0 to the last moment any clip still has content.
+  const span = () => Math.max(0, ...clips.map(c => (c.v.duration || 0) - c.off));
+
+  const inside = c => c.v.duration && t + c.off >= 0 && t + c.off < c.v.duration;
+  const start = c => c.v.play().catch(err => { if (err.name === 'NotAllowedError') { clips.forEach(x => x.v.muted = true); audioSel.value = 'none'; c.v.play().catch(() => {}); } });
+  // The clock follows one real video (the one with audio, if it's in range), so nothing races ahead of it.
+  const pickMaster = () => { const r = clips.filter(inside); return r.find(c => c.id === audioSel.value) || r[0] || null; };
+  let master = null;
+
+  // Hard placement: used when paused or after a jump.
+  function apply() {
+    clips.forEach(c => {
+      const d = c.v.duration; if (!d || c.solo) return;
+      const vt = Math.min(Math.max(t + c.off, 0), d - 0.001);
+      if (playing && inside(c)) {
+        if (Math.abs(c.v.currentTime - vt) > 0.25 && !c.v.seeking) c.v.currentTime = vt;
+        c.v.playbackRate = rate;
+        if (c.v.paused) start(c);
+      } else {
+        if (!c.v.paused) c.v.pause();
+        if (Math.abs(c.v.currentTime - vt) > 0.0005) c.v.currentTime = vt;
+      }
+    });
+  }
+
+  // Soft sync while playing: small drift is fixed by speeding up/slowing down a few %, not by seeking.
+  function follow() {
+    clips.forEach(c => {
+      if (!c.v.duration) return;
+      if (!inside(c)) { if (!c.v.paused) c.v.pause(); return; }
+      if (c.v.paused && !c.v.seeking) { c.v.currentTime = t + c.off; c.v.playbackRate = rate; start(c); return; }
+      if (c === master || c.v.seeking) { if (c === master && c.v.playbackRate !== rate) c.v.playbackRate = rate; return; }
+      const drift = (c.v.currentTime - c.off) - t;
+      if (Math.abs(drift) > 0.25) { c.v.currentTime = t + c.off; c.v.playbackRate = rate; return; }
+      const target = Math.abs(drift) < 0.02 ? rate : rate * (1 - Math.max(-0.08, Math.min(0.08, drift)));
+      if (Math.abs(c.v.playbackRate - target) > 0.004) c.v.playbackRate = target;
+    });
+  }
+
+  function play() {
+    if (!clips.length) return;
+    clips.forEach(x => { if (x.solo) stopSolo(x); });
+    if (t >= span() - 0.05) t = 0;
+    playing = true; last = performance.now(); $('play').textContent = '❚❚ Pause';
+    apply();
+  }
+  function pause() { playing = false; $('play').textContent = '▶ Play'; apply(); }
+  $('play').onclick = () => playing ? pause() : play();
+
+  function loop(now) {
+    if (playing) {
+      master = pickMaster();
+      if (master) { if (!master.v.paused && !master.v.seeking && master.v.readyState >= 2) t = master.v.currentTime - master.off; }
+      else t += (now - last) / 1000 * rate; // gap where no video has content
+      const s = span();
+      if (t >= s - 0.01) { t = s; pause(); } else follow();
+    }
+    last = now;
+    const s = span();
+    if (!dragging && s) $('seek').value = Math.round((t / s) * 1000);
+    $('time').textContent = fmt(t) + ' / ' + fmt(s);
+    clips.forEach(c => {
+      if (c.solo) c.off = c.v.currentTime - t;
+      const d = c.v.duration || 0, vt = Math.min(Math.max(t + c.off, 0), d);
+      if (!c.dragging && d) c.bar.value = Math.round(vt / d * 1000);
+      c.tEl.textContent = fmtP(vt);
+      c.oEl.textContent = 'f' + Math.round(vt * c.fps) + ' · ajuste ' + sgn(c.off);
+      c.oEl.classList.toggle('moved', Math.abs(c.off) > 0.0005);
+    });
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  $('seek').addEventListener('input', () => { dragging = true; if (playing) pause(); t = ($('seek').value / 1000) * span(); apply(); });
+  $('seek').addEventListener('change', () => { dragging = false; });
+  const stepAll = dir => { if (playing) pause(); t = Math.min(span(), Math.max(0, t + dir / 30)); apply(); };
+  $('back').onclick = () => stepAll(-1);
+  $('fwd').onclick = () => stepAll(1);
+  $('rate').onchange = e => { rate = +e.target.value; clips.forEach(c => c.v.playbackRate = rate); };
+  $('seek').addEventListener('pointerdown', () => clips.forEach(x => { if (x.solo) stopSolo(x); }));
+  $('reset').onclick = () => { clips.forEach(c => c.off = 0); apply(); };
+
+  // Zoom: same focal point on every video.
+  let zLevel = 2;
+  function setZoom(z, x, y) {
+    if (z > 1) zLevel = z;
+    grid.classList.toggle('zoomed', z > 1); grid.style.setProperty('--z', z);
+    zoomSel.value = String(z);
+    if (x != null) { grid.style.setProperty('--ox', x + '%'); grid.style.setProperty('--oy', y + '%'); }
+  }
+  zoomSel.onchange = () => setZoom(+zoomSel.value);
+  grid.addEventListener('click', e => {
+    const st = e.target.closest('.stage'); if (!st) return;
+    const r = st.getBoundingClientRect();
+    const on = grid.classList.contains('zoomed');
+    setZoom(on ? 1 : zLevel, ((e.clientX - r.left) / r.width * 100).toFixed(1), ((e.clientY - r.top) / r.height * 100).toFixed(1));
+  });
+
+  // Uploads: file picker and drag & drop.
+  const addFiles = files => [...files].filter(f => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name)).forEach(f => {
+    const url = URL.createObjectURL(f);
+    addClip({ name: f.name.replace(/\.[^.]+$/, ''), srcs: [[url, '']], blob: url, file: f });
+  });
+  $('file').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+  let dragDepth = 0;
+  addEventListener('dragenter', e => { if ([...e.dataTransfer.types].includes('Files')) { dragDepth++; document.body.classList.add('dragging'); } });
+  addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+  addEventListener('dragover', e => e.preventDefault());
+  addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging'); addFiles(e.dataTransfer.files); });
+
+  document.addEventListener('keydown', e => {
+    if (['SELECT', 'INPUT'].includes(e.target.tagName)) return;
+    if (e.code === 'Space') { e.preventDefault(); $('play').click(); }
+    if (e.key === ',' || e.key === 'ArrowLeft') stepAll(-1);
+    if (e.key === '.' || e.key === 'ArrowRight') stepAll(1);
+  });
+
+  grid.innerHTML = EMPTY;
+  buildAudio();
+
+}
+</script>
+</body>
+</html>
