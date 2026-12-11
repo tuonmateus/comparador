@@ -38,7 +38,7 @@
   <div class="add">
     <label class="btn primary">+ Adicionar vídeo do computador<input type="file" id="file" accept="video/*,.mov,.mp4,.webm,.m4v" multiple></label>
     <form id="linkf" class="linkf"><input type="url" id="link" placeholder="ou cole o link direto do vídeo (.mp4)" aria-label="Link do vídeo" required><button type="submit">Adicionar link</button></form>
-    <small>Também dá pra arrastar o arquivo pra cá. Os vídeos ficam só no seu navegador: não sobem pra lugar nenhum e ninguém mais vê. Link: só funciona link direto pro arquivo de vídeo (tipo os do Atria, terminando em .mp4); post do Instagram/TikTok não. E link só funciona no endereço público (tuonmateus.github.io/comparador), não dentro do Claude.</small>
+    <small>Também dá pra arrastar o arquivo pra cá. Os vídeos ficam só no seu navegador: não sobem pra lugar nenhum e ninguém mais vê. Link: só funciona link direto pro arquivo de vídeo (tipo os do Atria, terminando em .mp4); post do Instagram, use o botão logo abaixo. E link só funciona no endereço público (tuonmateus.github.io/comparador), não dentro do Claude.</small>
   </div>
 </header>
 
@@ -54,7 +54,7 @@
   <ol>
     <li>Mostre a barra de favoritos (Ctrl+Shift+B, ou Cmd+Shift+B no Mac).</li>
     <li>Arraste este botão pra barra: <a class="bm" id="bm" href="#" title="Arraste pra barra de favoritos">▶ Comparar</a></li>
-    <li>Abra um reel ou post de vídeo no Instagram (logado) e clique no favorito. O botão baixa o vídeo na maior qualidade que o Instagram serve (sem áudio) e ele aparece aqui. Pode clicar em vários reels seguidos: todos entram nesta mesma aba. Se o navegador pedir, permita pop-ups do Instagram.</li>
+    <li>Abra um reel ou post de vídeo no Instagram (logado) e clique no favorito. O botão baixa o vídeo na maior qualidade que o Instagram serve (sem áudio) e ele aparece aqui. No primeiro clique o comparador abre numa aba nova; nos próximos reels, os vídeos vão entrando nessa mesma aba. Se o navegador pedir, permita pop-ups do Instagram.</li>
   </ol>
 </details></div>
 
@@ -454,8 +454,6 @@
   }
 
   try { window.name = 'comparador_videos'; } catch (e) {}
-  $('bm').href = 'javascript:' + encodeURIComponent('(' + bm.toString() + ')()');
-  $('bm').addEventListener('click', e => e.preventDefault());
 
   // Videos sent by the Instagram button arrive in the address as #add=<json>.
   function takeHash() {
