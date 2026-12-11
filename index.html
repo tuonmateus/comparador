@@ -26,20 +26,24 @@
   .add { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
   .btn.primary { background:var(--acc); color:#111; border-color:var(--acc); font-weight:600; }
   .btn input { display:none; }
-  .add small { color:var(--mut); font-size:11px; flex:1 1 220px; }
+  .add small { color:var(--mut); font-size:11px; flex:1 1 100%; }
+  .linkf { display:flex; gap:6px; flex:1 1 320px; }
+  .linkf input { flex:1; background:#1d1d21; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; font-size:16px; }
+  @media (min-width:601px){ .linkf input { font-size:14px; } }
 </style>
 <header>
   <h1>Comparador de vídeo lado a lado</h1>
   <p>Suba dois ou mais vídeos e o Play toca todos juntos. Embaixo de cada vídeo tem um play só dele, uma barra própria e ‹ › de frame pra escolher o quadro sem mexer nos outros; o ajuste fica guardado e o play geral seguinte já sai alinhado.</p>
   <div class="add">
     <label class="btn primary">+ Adicionar vídeo do computador<input type="file" id="file" accept="video/*,.mov,.mp4,.webm,.m4v" multiple></label>
-    <small>Também dá pra arrastar o arquivo pra cá. Os vídeos ficam só no seu navegador: não sobem pra lugar nenhum e ninguém mais vê. Link não funciona, porque a página não acessa outros sites: baixe o vídeo e suba o arquivo.</small>
+    <form id="linkf" class="linkf"><input type="url" id="link" placeholder="ou cole o link direto do vídeo (.mp4)" aria-label="Link do vídeo" required><button type="submit">Adicionar link</button></form>
+    <small>Também dá pra arrastar o arquivo pra cá. Os vídeos ficam só no seu navegador: não sobem pra lugar nenhum e ninguém mais vê. Link: só funciona link direto pro arquivo de vídeo (tipo os do Atria, terminando em .mp4); post do Instagram/TikTok não. E link só funciona no endereço público (tuonmateus.github.io/comparador), não dentro do Claude.</small>
   </div>
 </header>
 
 <style>
-  .grid { display:grid; grid-template-columns:repeat(var(--c,3), minmax(0,1fr)); gap:8px; padding:8px; max-width:1400px; margin:0 auto; }
-  .cell { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+  .grid { --g:8px; --h:clamp(260px, 100vh - 400px, 640px); display:flex; flex-wrap:wrap; justify-content:center; gap:var(--g); padding:8px; max-width:1400px; margin:0 auto; }
+  .cell { flex:0 1 calc((100% - (var(--c,3) - 1) * var(--g)) / var(--c,3)); max-width:calc(var(--h) * 9 / 16); background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
   .meta { padding:8px 10px; display:flex; gap:6px; align-items:flex-start; }
   .meta div { flex:1; }
   .meta b { font-size:13px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -59,11 +63,11 @@
   .own .o { color:var(--mut); font-size:10.5px; text-align:center; }
   .own .o.moved { color:var(--acc); }
   .foot { color:var(--mut); font-size:11px; max-width:1400px; margin:4px auto 12px; padding:0 12px; }
-  .empty { grid-column:1/-1; text-align:center; color:var(--mut); padding:60px 12px; line-height:1.7; border:1px dashed var(--line); border-radius:10px; }
+  .empty { flex:1 1 100%; text-align:center; color:var(--mut); padding:60px 12px; line-height:1.7; border:1px dashed var(--line); border-radius:10px; }
   .drop { position:fixed; inset:0; background:rgba(245,196,81,.12); border:3px dashed var(--acc); display:none; place-items:center; font-size:18px; font-weight:600; z-index:9; pointer-events:none; }
   .dragging .drop { display:grid; }
   @media (max-width:600px){
-    .grid { gap:4px; padding:4px; }
+    .grid { --g:4px; padding:4px; }
     .meta { padding:5px 6px; }
     .meta b { font-size:11px; }
     .meta span { font-size:9.5px; }
@@ -140,14 +144,18 @@
     c.tEl = cell.querySelector('.own .t'); c.oEl = cell.querySelector('.own .o');
     c.v.playbackRate = rate;
     c.v.addEventListener('loadedmetadata', () => {
-      if (o.file) {
-        const d = c.v.duration, mb = o.file.size / 1e6;
-        c.spec = `${c.v.videoWidth}×${c.v.videoHeight} · ${d.toFixed(1)}s · ${mb.toFixed(1)} MB · ~${(o.file.size * 8 / d / 1e6).toFixed(1)} Mbps`;
-        cell.querySelector('.sp').textContent = c.spec;
+      if (o.file || o.link) {
+        const d = c.v.duration, size = o.file ? o.file.size : c.size;
+        c.spec = `${c.v.videoWidth}×${c.v.videoHeight} · ${d.toFixed(1)}s` + (size ? ` · ${(size / 1e6).toFixed(1)} MB · ~${(size * 8 / d / 1e6).toFixed(1)} Mbps` : '') + (o.link ? ' · via link' : '');
+        cell.querySelector('.sp').textContent = c.spec; cell.querySelector('.sp').title = c.spec;
       }
       apply();
     });
-    c.v.addEventListener('error', () => { if (o.file) cell.querySelector('.sp').textContent = 'formato não suportado por este navegador'; }, true);
+    c.v.addEventListener('error', () => {
+      const sp = cell.querySelector('.sp');
+      if (o.file) sp.textContent = 'formato não suportado por este navegador';
+      if (o.link) { sp.textContent = 'não carregou: precisa ser link direto pro arquivo (.mp4/.webm). Post do Instagram/TikTok não funciona.'; sp.title = sp.textContent; }
+    }, true);
     cell.querySelector('.x').onclick = () => removeClip(c);
     c.pp = cell.querySelector('.pp');
     c.pp.onclick = () => c.solo ? stopSolo(c) : startSolo(c);
@@ -163,6 +171,10 @@
       apply();
     });
     if (o.file) { c.v.src = o.blob; c.cell.querySelector('.ld').remove(); }
+    else if (o.link) {
+      c.v.src = o.link; c.cell.querySelector('.ld').remove();
+      fetch(o.link, { method: 'HEAD' }).then(r => { c.size = +r.headers.get('content-length') || 0; if (c.v.duration) c.v.dispatchEvent(new Event('loadedmetadata')); }).catch(() => {});
+    }
     else load(c, o.srcs);
     clips.push(c);
     grid.querySelector('.empty')?.remove();
@@ -224,11 +236,12 @@
   function buildAudio() {
     const cur = audioSel.value;
     audioSel.innerHTML = clips.map(c => `<option value="${c.id}">Áudio: ${c.id}</option>`).join('') + '<option value="none">Sem áudio</option>';
-    audioSel.value = clips.some(c => c.id === cur) || cur === 'none' ? cur : (clips[0]?.id || 'none');
+    audioSel.value = clips.some(c => c.id === cur) || (cur === 'none' && userAudio) ? cur : (clips[0]?.id || 'none');
     applyAudio();
   }
   function applyAudio() { clips.forEach(c => c.v.muted = c.solo ? false : c.id !== audioSel.value); }
-  audioSel.onchange = applyAudio;
+  let userAudio = false;
+  audioSel.onchange = () => { userAudio = true; applyAudio(); };
 
   // Master timeline: from 0 to the last moment any clip still has content.
   const span = () => Math.max(0, ...clips.map(c => (c.v.duration || 0) - c.off));
@@ -334,6 +347,15 @@
     addClip({ name: f.name.replace(/\.[^.]+$/, ''), srcs: [[url, '']], blob: url, file: f });
   });
   $('file').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+  $('linkf').addEventListener('submit', e => {
+    e.preventDefault();
+    let u = $('link').value.trim();
+    try { u = new URL(u).href; } catch (_) { return; }
+    if (!/^https?:/.test(u)) return;
+    const seg = decodeURIComponent(new URL(u).pathname.split('/').pop() || 'link').replace(/\.[^.]+$/, '');
+    addClip({ name: seg || 'link', srcs: [[u, '']], link: u });
+    $('link').value = '';
+  });
   let dragDepth = 0;
   addEventListener('dragenter', e => { if ([...e.dataTransfer.types].includes('Files')) { dragDepth++; document.body.classList.add('dragging'); } });
   addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
