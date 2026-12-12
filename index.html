@@ -378,14 +378,13 @@
     const m = location.pathname.match(/\/(?:reels?|p|tv)\/([A-Za-z0-9_-]+)/);
     if (!m) { toast('Abra o reel (a página do post) e clique de novo.'); return; }
     const code = m[1];
-    const viaOpener = window.name === 'cmp_ig' && !!window.opener;
-    const win = viaOpener ? window.opener : window.open('', 'comparador_videos');
+    const fromCmp = /cmp=1/.test(location.hash) || sessionStorage.getItem('__cmp_from') === '1';
+    if (fromCmp) { try { sessionStorage.setItem('__cmp_from', '1'); } catch (e) {} }
+    const win = window.open('', 'comparador_videos');
     if (!win) { toast('O navegador bloqueou a aba do comparador: permita pop-ups do Instagram.'); return; }
-    if (!viaOpener) {
-      let fresh = false; try { fresh = win.location.href === 'about:blank'; } catch (e) {}
-      if (fresh) win.location.href = APP;
-      try { window.focus(); } catch (e) {}
-    }
+    let fresh = false; try { fresh = win.location.href === 'about:blank'; } catch (e) {}
+    if (fresh) win.location.href = APP + '#relay';
+    try { window.focus(); } catch (e) {}
     toast('Pegando o vídeo…');
     const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
     let id = 0n; for (const ch of code.slice(0, 11)) id = id * 64n + BigInt(A.indexOf(ch));
@@ -428,7 +427,7 @@
       if (!blob) { toast('Não consegui baixar o vídeo deste post.'); return; }
       const mid = code + '-' + Date.now();
       let acked = false, tries = 0;
-      const onMsg = e => { if (e.origin === ORIGIN && e.data && e.data.type === 'cmp-ack' && e.data.id === mid) { acked = true; removeEventListener('message', onMsg); toast('Enviado pro comparador ✓'); if (viaOpener) setTimeout(() => { try { win.focus(); } catch (e) {} window.close(); }, 700); } };
+      const onMsg = e => { if (e.origin === ORIGIN && e.data && e.data.type === 'cmp-ack' && e.data.id === mid) { acked = true; removeEventListener('message', onMsg); toast('Enviado pro comparador ✓'); if (fromCmp) setTimeout(() => window.close(), 900); } };
       addEventListener('message', onMsg);
       const send = () => {
         if (acked) return;
@@ -442,18 +441,36 @@
   $('bm').href = 'javascript:' + encodeURIComponent('(' + bm.toString() + ')()');
   $('bm').addEventListener('click', e => e.preventDefault());
 
-  // Files sent by the Instagram button.
+  // Files sent by the Instagram button. A helper tab that the button opened passes the video on to the
+  // comparador tab already in use (BroadcastChannel between tabs of this site) and closes itself.
+  const addBlob = (name, blob) => { const url = URL.createObjectURL(blob); addClip({ name: String(name || 'Instagram').slice(0, 80), srcs: [[url, '']], blob: url, file: blob, ig: true }); };
+  const tabId = Math.random().toString(36).slice(2);
+  const chan = 'BroadcastChannel' in window ? new BroadcastChannel('comparador') : null;
+  let pongs = [];
+  if (chan) chan.onmessage = e => {
+    const d = e.data || {};
+    if (d.type === 'ping' && d.from !== tabId && !location.hash.includes('relay')) chan.postMessage({ type: 'pong', from: tabId, to: d.from, n: clips.length });
+    else if (d.type === 'pong' && d.to === tabId) pongs.push(d);
+    else if (d.type === 'add' && d.to === tabId && d.blob instanceof Blob) { addBlob(d.name, d.blob); $('ignote').hidden = true; try { window.focus(); } catch (err) {} }
+  };
+  const findMain = async () => { if (!chan) return null; pongs = []; chan.postMessage({ type: 'ping', from: tabId }); await new Promise(r => setTimeout(r, 400)); return pongs.sort((a, b) => b.n - a.n)[0] || null; };
   const seenMsg = new Set();
-  addEventListener('message', e => {
+  addEventListener('message', async e => {
     if (!/^https:\/\/([a-z0-9-]+\.)*instagram\.com$/.test(e.origin)) return;
     const d = e.data;
     if (!d || d.type !== 'cmp-add' || !(d.blob instanceof Blob)) return;
-    if (!seenMsg.has(d.id)) {
-      seenMsg.add(d.id);
-      const url = URL.createObjectURL(d.blob);
-      addClip({ name: String(d.name || 'Instagram').slice(0, 80), srcs: [[url, '']], blob: url, file: d.blob, ig: true });
+    const ack = () => { try { e.source.postMessage({ type: 'cmp-ack', id: d.id }, e.origin); } catch (err) {} };
+    if (seenMsg.has(d.id)) return;
+    seenMsg.add(d.id);
+    const main = clips.length ? null : await findMain();
+    if (main) {
+      chan.postMessage({ type: 'add', to: main.from, name: d.name, blob: d.blob });
+      ack();
+      setTimeout(() => window.close(), 300);
+    } else {
+      addBlob(d.name, d.blob); ack();
+      if (location.hash.includes('relay')) { try { history.replaceState(null, '', location.pathname + location.search); } catch (err) {} }
     }
-    try { e.source.postMessage({ type: 'cmp-ack', id: d.id }, e.origin); } catch (err) {}
   });
   if (location.hostname !== 'tuonmateus.github.io') {
     document.querySelector('.ig ol').innerHTML = '<li>O botão do Instagram só funciona no endereço público: <a href="https://tuonmateus.github.io/comparador/" style="color:var(--acc)">tuonmateus.github.io/comparador</a>. Abra lá pra instalar e usar.</li>';
@@ -470,7 +487,7 @@
       note.innerHTML = '<b>Link do Instagram só funciona no endereço público.</b> Abra <a href="https://tuonmateus.github.io/comparador/" style="color:var(--acc)">tuonmateus.github.io/comparador</a> e cole lá.';
       return;
     }
-    const w = window.open(u, 'cmp_ig', 'popup,width=460,height=860');
+    const w = window.open(u.split('#')[0] + '#cmp=1', 'cmp_ig', 'popup,width=460,height=860');
     note.innerHTML = w
       ? '<b>Abri o post numa janela ao lado.</b> Lá, clique no favorito <b>▶ Comparar</b>: o vídeo vem pra cá e a janela fecha sozinha. Ainda não tem o favorito? Instale no passo abaixo (é uma vez só).'
       : '<b>O navegador bloqueou a janela do Instagram.</b> Permita pop-ups deste site e cole de novo.';
