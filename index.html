@@ -28,6 +28,8 @@
   .btn.primary { background:var(--acc); color:#111; border-color:var(--acc); font-weight:600; }
   .btn input { display:none; }
   .add small { color:var(--mut); font-size:11px; flex:1 1 100%; }
+  .ignote { flex:1 1 100%; background:#2a1620; border:1px solid #e1306c; border-radius:8px; padding:8px 10px; font-size:13px; }
+  .ignote b { color:#ff7aa8; }
   .linkf { display:flex; gap:6px; flex:1 1 320px; }
   .linkf input { flex:1; background:#1d1d21; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; font-size:16px; }
   @media (min-width:601px){ .linkf input { font-size:14px; } }
@@ -37,8 +39,9 @@
   <p>Suba dois ou mais vídeos e o Play toca todos juntos. Embaixo de cada vídeo tem um play só dele, uma barra própria e ‹ › de frame pra escolher o quadro sem mexer nos outros; o ajuste fica guardado e o play geral seguinte já sai alinhado.</p>
   <div class="add">
     <label class="btn primary">+ Adicionar vídeo do computador<input type="file" id="file" accept="video/*,.mov,.mp4,.webm,.m4v" multiple></label>
-    <form id="linkf" class="linkf"><input type="url" id="link" placeholder="ou cole o link direto do vídeo (.mp4)" aria-label="Link do vídeo" required><button type="submit">Adicionar link</button></form>
-    <small>Também dá pra arrastar o arquivo pra cá. Os vídeos ficam só no seu navegador: não sobem pra lugar nenhum e ninguém mais vê. Link: só funciona link direto pro arquivo de vídeo (tipo os do Atria, terminando em .mp4); post do Instagram, use o botão logo abaixo. E link só funciona no endereço público (tuonmateus.github.io/comparador), não dentro do Claude.</small>
+    <form id="linkf" class="linkf"><input type="url" id="link" placeholder="Cole um link (Instagram ou .mp4)" aria-label="Link do vídeo" required><button type="submit">Adicionar link</button></form>
+    <div class="ignote" id="ignote" hidden></div>
+    <small>Também dá pra arrastar o arquivo pra cá. Os vídeos ficam só no seu navegador: não sobem pra lugar nenhum e ninguém mais vê. Link: arquivo direto (.mp4, tipo os do Atria) entra na hora; link de post do Instagram abre o post numa janela ao lado e entra pelo botão ▶ Comparar. E link só funciona no endereço público (tuonmateus.github.io/comparador), não dentro do Claude.</small>
   </div>
 </header>
 
@@ -375,11 +378,14 @@
     const m = location.pathname.match(/\/(?:reels?|p|tv)\/([A-Za-z0-9_-]+)/);
     if (!m) { toast('Abra o reel (a página do post) e clique de novo.'); return; }
     const code = m[1];
-    const win = window.open('', 'comparador_videos');
+    const viaOpener = window.name === 'cmp_ig' && !!window.opener;
+    const win = viaOpener ? window.opener : window.open('', 'comparador_videos');
     if (!win) { toast('O navegador bloqueou a aba do comparador: permita pop-ups do Instagram.'); return; }
-    let fresh = false; try { fresh = win.location.href === 'about:blank'; } catch (e) {}
-    if (fresh) win.location.href = APP;
-    try { window.focus(); } catch (e) {}
+    if (!viaOpener) {
+      let fresh = false; try { fresh = win.location.href === 'about:blank'; } catch (e) {}
+      if (fresh) win.location.href = APP;
+      try { window.focus(); } catch (e) {}
+    }
     toast('Pegando o vídeo…');
     const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
     let id = 0n; for (const ch of code.slice(0, 11)) id = id * 64n + BigInt(A.indexOf(ch));
@@ -422,7 +428,7 @@
       if (!blob) { toast('Não consegui baixar o vídeo deste post.'); return; }
       const mid = code + '-' + Date.now();
       let acked = false, tries = 0;
-      const onMsg = e => { if (e.origin === ORIGIN && e.data && e.data.type === 'cmp-ack' && e.data.id === mid) { acked = true; removeEventListener('message', onMsg); toast('Enviado pro comparador ✓'); } };
+      const onMsg = e => { if (e.origin === ORIGIN && e.data && e.data.type === 'cmp-ack' && e.data.id === mid) { acked = true; removeEventListener('message', onMsg); toast('Enviado pro comparador ✓'); if (viaOpener) setTimeout(() => { try { win.focus(); } catch (e) {} window.close(); }, 700); } };
       addEventListener('message', onMsg);
       const send = () => {
         if (acked) return;
@@ -455,6 +461,24 @@
 
   try { window.name = 'comparador_videos'; } catch (e) {}
 
+  // Instagram link pasted: the page can't fetch it, so open the post in a small window where the
+  // ▶ Comparar button grabs it and sends it back here (then closes that window).
+  function openIg(u) {
+    const note = $('ignote'); note.hidden = false;
+    const det = document.querySelector('.ig details');
+    if (location.hostname !== 'tuonmateus.github.io') {
+      note.innerHTML = '<b>Link do Instagram só funciona no endereço público.</b> Abra <a href="https://tuonmateus.github.io/comparador/" style="color:var(--acc)">tuonmateus.github.io/comparador</a> e cole lá.';
+      return;
+    }
+    const w = window.open(u, 'cmp_ig', 'popup,width=460,height=860');
+    note.innerHTML = w
+      ? '<b>Abri o post numa janela ao lado.</b> Lá, clique no favorito <b>▶ Comparar</b>: o vídeo vem pra cá e a janela fecha sozinha. Ainda não tem o favorito? Instale no passo abaixo (é uma vez só).'
+      : '<b>O navegador bloqueou a janela do Instagram.</b> Permita pop-ups deste site e cole de novo.';
+    if (det) det.open = true;
+    clearTimeout(note._t); note._t = setTimeout(() => { note.hidden = true; }, 30000);
+  }
+  addEventListener('message', e => { if (e.data && e.data.type === 'cmp-add') $('ignote').hidden = true; });
+
   // Videos sent by the Instagram button arrive in the address as #add=<json>.
   function takeHash() {
     const h = location.hash;
@@ -473,6 +497,7 @@
     let u = $('link').value.trim();
     try { u = new URL(u).href; } catch (_) { return; }
     if (!/^https?:/.test(u)) return;
+    if (/^https:\/\/(www\.)?instagram\.com\/(reels?|p|tv)\//.test(u)) { openIg(u); $('link').value = ''; return; }
     const seg = decodeURIComponent(new URL(u).pathname.split('/').pop() || 'link').replace(/\.[^.]+$/, '');
     addClip({ name: seg || 'link', srcs: [[u, '']], link: u });
     $('link').value = '';
