@@ -6,7 +6,6 @@
 <title>Comparador de vídeo lado a lado</title>
 <meta name="claude:search" content="Comparador de vídeo lado a lado: vários vídeos enviados do computador verticais tocam sincronizados para comparar qualidade de imagem. Cada vídeo tem sua própria barra e avanço quadro a quadro para escolher o frame de forma independente, e dá pra adicionar vídeos do computador. Tem play único, câmera lenta, troca de áudio e zoom no mesmo ponto de todos. Fundo escuro, estilo de ferramenta de revisão A/B.">
 <meta name="color-scheme" content="dark">
-<meta name="referrer" content="no-referrer">
 <style>
   :root { --bg:#0e0e10; --panel:#18181b; --line:#2a2a2e; --txt:#ececf1; --mut:#8b8b95; --acc:#f5c451; }
   * { box-sizing:border-box; min-width:0; }
@@ -378,8 +377,7 @@
     const m = location.pathname.match(/\/(?:reels?|p|tv)\/([A-Za-z0-9_-]+)/);
     if (!m) { toast('Abra o reel (a página do post) e clique de novo.'); return; }
     const code = m[1];
-    const fromCmp = /cmp=1/.test(location.hash) || sessionStorage.getItem('__cmp_from') === '1';
-    if (fromCmp) { try { sessionStorage.setItem('__cmp_from', '1'); } catch (e) {} }
+    const fromCmp = document.referrer.startsWith(ORIGIN); // this Instagram window was opened by the comparador
     const win = window.open('', 'comparador_videos');
     if (!win) { toast('O navegador bloqueou a aba do comparador: permita pop-ups do Instagram.'); return; }
     let fresh = false; try { fresh = win.location.href === 'about:blank'; } catch (e) {}
@@ -487,7 +485,7 @@
       note.innerHTML = '<b>Link do Instagram só funciona no endereço público.</b> Abra <a href="https://tuonmateus.github.io/comparador/" style="color:var(--acc)">tuonmateus.github.io/comparador</a> e cole lá.';
       return;
     }
-    const w = window.open(u.split('#')[0] + '#cmp=1', 'cmp_ig', 'popup,width=460,height=860');
+    const w = window.open(u, 'cmp_ig', 'popup,width=460,height=860');
     note.innerHTML = w
       ? '<b>Abri o post numa janela ao lado.</b> Lá, clique no favorito <b>▶ Comparar</b>: o vídeo vem pra cá e a janela fecha sozinha. Ainda não tem o favorito? Instale no passo abaixo (é uma vez só).'
       : '<b>O navegador bloqueou a janela do Instagram.</b> Permita pop-ups deste site e cole de novo.';
